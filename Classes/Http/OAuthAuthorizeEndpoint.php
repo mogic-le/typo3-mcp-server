@@ -204,7 +204,9 @@ class OAuthAuthorizeEndpoint
         if ($client === null) {
             return $this->createErrorResponse('invalid_client', 'Unknown client_id');
         }
-        if ($redirectUri !== '' && !$oauthService->isRedirectUriAllowed($client, $redirectUri)) {
+        if (($redirectUri !== '' || $oauthService->isRedirectUriRestricted())
+            && !$oauthService->isRedirectUriAllowed($client, $redirectUri)
+        ) {
             return $this->createErrorResponse('invalid_request', 'redirect_uri is not registered for this client');
         }
 
@@ -283,7 +285,9 @@ class OAuthAuthorizeEndpoint
         if ($client === null) {
             return $this->createErrorResponse('invalid_client', 'Unknown client_id');
         }
-        if ($redirectUri !== '' && !$oauthService->isRedirectUriAllowed($client, $redirectUri)) {
+        if (($redirectUri !== '' || $oauthService->isRedirectUriRestricted())
+            && !$oauthService->isRedirectUriAllowed($client, $redirectUri)
+        ) {
             return $this->createErrorResponse('invalid_request', 'redirect_uri is not registered for this client');
         }
 

@@ -3,6 +3,7 @@
 # customsubcategory=urls=URLs
 # customsubcategory=session=Sessions
 # customsubcategory=lifetime=Lifetimes
+# customsubcategory=prefixes=Allowed prefixes
 
 # cat=mcp/tables/10; type=string; label=Additional read-only tables: Comma-separated list of non-workspace-capable tables to expose as read-only via MCP tools. These tables become available in ReadTable but cannot be written. Example: tx_blog_domain_model_author,tx_myext_domain_model_setting
 additionalReadOnlyTables = sys_file
@@ -39,3 +40,9 @@ oauthMaxSessionHours = 0
 
 # cat=token/lifetime/40; type=string; label=Manual token lifetime (hours): Lifetime of tokens created in the MCP Server backend module or with "mcp:oauth create", for tools that cannot do OAuth (e.g. n8n). Default: 720 (30 days)
 manualTokenHours = 720
+
+# cat=redirect/prefixes/10; type=boolean; label=Restrict redirect URIs: Only accept OAuth clients whose redirect URIs start with one of the allowed redirect URI prefixes. Off: every redirect URI is accepted as before.
+restrictRedirectUris = 0
+
+# cat=redirect/prefixes/20; type=string; label=Allowed redirect URI prefixes: Comma-separated list, only used when "Restrict redirect URIs" is on. OAuth clients can only register and use redirect URIs that start with one of these prefixes, everything else is refused. Each prefix must end with "/" or ":" directly after the host. Empty means no client is accepted. Example: http://localhost:,https://seo-tool.example/oauth/
+allowedRedirectUriPrefixes =

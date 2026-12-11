@@ -269,6 +269,89 @@ class OAuthConnectorFlowTest extends FunctionalTestCase
         $this->assertArrayNotHasKey('client_secret', $client, 'A public client must not receive a secret');
     }
 
+    #[DataProvider('redirectUriProvider')]
+    public function testRestrictedRedirectUrisKeepTheFlowWorkingForAllowedCallbacks(string $registeredRedirectUri, string $usedRedirectUri): void
+    {
+        $this->restrictRedirectUris('http://localhost/,http://localhost:,' . self::HOSTED_CALLBACK);
+        $client = $this->registerClient([$registeredRedirectUri]);
+        [$verifier, $challenge] = $this->createPkcePair();
+
+        $code = $this->authorize(self::RESTRICTED_EDITOR_UID, $client['client_id'], $usedRedirectUri, $challenge, 's');
+
+        $token = $this->decodeJson($this->dispatchForm('/mcp_oauth/token', [
+            'grant_type' => 'authorization_code',
+            'code' => $code,
+            'redirect_uri' => $usedRedirectUri,
+            'client_id' => $client['client_id'],
+            'code_verifier' => $verifier,
+        ]), 200);
+        $this->assertNotEmpty($token['access_token']);
+    }
+
+    public function testRestrictedRegistrationRefusesARedirectUriOutsideTheAllowedPrefixes(): void
+    {
+        $this->restrictRedirectUris(self::HOSTED_CALLBACK);
+
+        $response = $this->dispatchJson('POST', '/mcp_oauth/register', [
+            'client_name' => 'Remote MCP client',
+            'redirect_uris' => ['https://attacker.example/callback'],
+            'token_endpoint_auth_method' => 'none',
+        ]);
+
+        $this->assertSame('invalid_redirect_uri', $this->decodeJson($response, 400)['error']);
+    }
+
+    public function testRestrictionRefusesConsentAndApprovalForAClientRegisteredBefore(): void
+    {
+        $client = $this->registerClient(['https://attacker.example/callback']);
+        [, $challenge] = $this->createPkcePair();
+        $this->actAsBackendUser(self::RESTRICTED_EDITOR_UID);
+        $query = http_build_query([
+            'response_type' => 'code',
+            'client_id' => $client['client_id'],
+            'redirect_uri' => 'https://attacker.example/callback',
+            'code_challenge' => $challenge,
+            'code_challenge_method' => 'S256',
+            'state' => 's',
+        ]);
+        $csrf = $this->extractCsrfToken((string)$this->dispatch('GET', '/mcp_oauth/authorize?' . $query)->getBody());
+        $this->assertNotNull($csrf);
+
+        $this->restrictRedirectUris(self::HOSTED_CALLBACK);
+        $consent = $this->dispatch('GET', '/mcp_oauth/authorize?' . $query);
+        $approval = $this->dispatchForm('/mcp_oauth/authorize?' . $query, ['approve' => '1', 'csrf_token' => $csrf]);
+
+        $this->assertSame(400, $consent->getStatusCode());
+        $this->assertNull($this->extractCsrfToken((string)$consent->getBody()));
+        $this->assertSame(400, $approval->getStatusCode());
+        $this->assertSame('', $approval->getHeaderLine('Location'));
+    }
+
+    public function testRestrictionRefusesAnAuthorizationRequestWithoutRedirectUri(): void
+    {
+        $client = $this->registerClient([self::HOSTED_CALLBACK]);
+        [, $challenge] = $this->createPkcePair();
+        $this->actAsBackendUser(self::RESTRICTED_EDITOR_UID);
+        $query = http_build_query([
+            'response_type' => 'code',
+            'client_id' => $client['client_id'],
+            'code_challenge' => $challenge,
+            'code_challenge_method' => 'S256',
+            'state' => 's',
+        ]);
+        $csrf = $this->extractCsrfToken((string)$this->dispatch('GET', '/mcp_oauth/authorize?' . $query)->getBody());
+        $this->assertNotNull($csrf);
+
+        $this->restrictRedirectUris(self::HOSTED_CALLBACK);
+        $consent = $this->dispatch('GET', '/mcp_oauth/authorize?' . $query);
+        $approval = $this->dispatchForm('/mcp_oauth/authorize?' . $query, ['approve' => '1', 'csrf_token' => $csrf]);
+
+        $this->assertSame(400, $consent->getStatusCode());
+        $this->assertNull($this->extractCsrfToken((string)$consent->getBody()));
+        $this->assertSame(400, $approval->getStatusCode());
+        $this->assertStringNotContainsString('Authorization code', (string)$approval->getBody());
+    }
+
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
@@ -596,6 +679,12 @@ class OAuthConnectorFlowTest extends FunctionalTestCase
             'io.modelcontextprotocol/client' => ['name' => 'oauth-flow-test', 'version' => '1.0'],
             'io.modelcontextprotocol/clientCapabilities' => new \stdClass(),
         ];
+    }
+
+    private function restrictRedirectUris(string $allowedPrefixes): void
+    {
+        $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['mcp_server']['restrictRedirectUris'] = '1';
+        $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['mcp_server']['allowedRedirectUriPrefixes'] = $allowedPrefixes;
     }
 
     /**

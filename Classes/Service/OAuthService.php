@@ -813,6 +813,7 @@ class OAuthService
                 || empty($parts['host'])
                 || !in_array(strtolower($parts['scheme']), ['http', 'https'], true)
                 || !$this->isUnambiguousRedirectUri($uri)
+                || !$this->isRedirectUriPrefixAllowed($uri)
             ) {
                 throw new \InvalidArgumentException('Invalid redirect_uri: ' . $uri);
             }
@@ -1011,6 +1012,10 @@ class OAuthService
         // loopback sentinel, which would otherwise accept a URI whose host only
         // parse_url() takes for localhost.
         if (!$this->isUnambiguousRedirectUri($redirectUri)) {
+            return false;
+        }
+
+        if (!$this->isRedirectUriPrefixAllowed($redirectUri)) {
             return false;
         }
 
@@ -1421,6 +1426,26 @@ class OAuthService
         $hours = (float)$value;
         // Beyond this, the expiry timestamp would overflow the database column
         return $hours <= 100_000 ? $hours : null;
+    }
+
+    public function isRedirectUriRestricted(): bool
+    {
+        return (bool)$this->readExtensionSetting('restrictRedirectUris');
+    }
+
+    private function isRedirectUriPrefixAllowed(string $uri): bool
+    {
+        if (!$this->isRedirectUriRestricted()) {
+            return true;
+        }
+        $setting = $this->readExtensionSetting('allowedRedirectUriPrefixes');
+        $prefixes = GeneralUtility::trimExplode(',', is_string($setting) ? $setting : '', true);
+        foreach ($prefixes as $prefix) {
+            if (preg_match('~^https?://[^/?#@\\s:]+[:/]~i', $prefix) === 1 && str_starts_with($uri, $prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private function readExtensionSetting(string $name): mixed
