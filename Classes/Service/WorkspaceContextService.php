@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Hn\McpServer\Service;
 
+use Hn\McpServer\Exception\McpException;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
+use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Context\WorkspaceAspect;
 use TYPO3\CMS\Core\Database\ConnectionPool;
@@ -24,6 +26,12 @@ class WorkspaceContextService
      */
     public function switchToOptimalWorkspace(BackendUserAuthentication $beUser): int
     {
+        $defaultWorkspaceId = $this->getDefaultWorkspace($beUser);
+        if ($defaultWorkspaceId > 0) {
+            $this->setWorkspaceContext($beUser, $defaultWorkspaceId);
+            return $defaultWorkspaceId;
+        }
+
         // If already in a workspace, don't switch
         $currentWorkspace = $beUser->workspace ?? 0;
         if ($currentWorkspace > 0) {
@@ -53,6 +61,40 @@ class WorkspaceContextService
         return $workspaceId;
     }
     
+    protected function getDefaultWorkspace(BackendUserAuthentication $beUser): int
+    {
+        $workspaceId = (int)($beUser->user['tx_mcpserver_default_workspace'] ?? 0);
+
+        if ($workspaceId === 0) {
+            if ($this->isDefaultWorkspaceRequired()) {
+                $message = 'No MCP workspace is set for this backend user. An administrator has to choose one '
+                    . 'in the field "MCP workspace" of the backend user record before the MCP server can be used.';
+                throw new McpException($message, $message, 403);
+            }
+            return 0;
+        }
+
+        $workspaceRecord = $beUser->checkWorkspace($workspaceId);
+        if (!is_array($workspaceRecord) || !$this->hasWriteAccess($workspaceRecord)) {
+            $message = 'The MCP workspace set for this backend user (uid ' . $workspaceId . ') does not exist '
+                . 'or the user may not write to it. An administrator has to choose another one in the field '
+                . '"MCP workspace" of the backend user record before the MCP server can be used.';
+            throw new McpException($message, $message, 403);
+        }
+
+        return $workspaceId;
+    }
+
+    protected function isDefaultWorkspaceRequired(): bool
+    {
+        try {
+            $settings = GeneralUtility::makeInstance(ExtensionConfiguration::class)->get('mcp_server');
+        } catch (\Throwable) {
+            return false;
+        }
+        return is_array($settings) && (bool)($settings['requireDefaultWorkspace'] ?? false);
+    }
+
     /**
      * Get the first workspace the user can write to
      */

@@ -4,6 +4,7 @@
 # customsubcategory=session=Sessions
 # customsubcategory=lifetime=Lifetimes
 # customsubcategory=prefixes=Allowed prefixes
+# customsubcategory=workspace=Workspace
 
 # cat=mcp/tables/10; type=string; label=Additional read-only tables: Comma-separated list of non-workspace-capable tables to expose as read-only via MCP tools. These tables become available in ReadTable but cannot be written. Example: tx_blog_domain_model_author,tx_myext_domain_model_setting
 additionalReadOnlyTables = sys_file
@@ -16,6 +17,9 @@ excludedTables =
 
 # cat=mcp/tables/40; type=string; label=Allowed tables: If set, the MCP tools only expose the tables in this comma-separated list (still subject to the backend user's permissions), tables added by new extensions stay hidden until they are listed here. A trailing * matches all tables with that prefix; "Excluded tables" wins over this list. Leave empty to expose every table the user may access. Example: pages,tt_content,sys_file*,sys_category,tx_news_*
 allowedTables =
+
+# cat=mcp/workspace/10; type=boolean; label=Require MCP workspace: Only allow MCP access for backend users that have an "MCP workspace" set in their backend user record, and that may write to it. Users without one get an error message from every MCP tool. Off: users without an "MCP workspace" work in the first workspace they may write to, as before.
+requireDefaultWorkspace = 0
 
 # cat=mcp/files/10; type=int+; label=Maximum file size (MiB): Upper limit for files fetched from URLs or received through pre-signed uploads via the UploadFile tool. Default: 500
 maxFileSizeMb = 500

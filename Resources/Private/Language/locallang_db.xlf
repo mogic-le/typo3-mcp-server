@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<xliff version="1.0">
+	<file source-language="en" datatype="plaintext" original="messages" product-name="mcp_server">
+		<header/>
+		<body>
+			<trans-unit id="be_users.tx_mcpserver_default_workspace">
+				<source>MCP workspace</source>
+			</trans-unit>
+			<trans-unit id="be_users.tx_mcpserver_default_workspace.description">
+				<source>Workspace the MCP tools of this user write to. The user must be allowed to write to it. Empty: the first workspace the user may write to, or no MCP access when "Require MCP workspace" is set in the extension configuration.</source>
+			</trans-unit>
+		</body>
+	</file>
+</xliff>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hn\McpServer\Http;
 
+use Hn\McpServer\Exception\McpException;
 use Hn\McpServer\MCP\McpServerFactory;
 use Hn\McpServer\Service\BackendUserContextService;
 use Hn\McpServer\Service\OAuthService;
@@ -404,7 +405,11 @@ class McpEndpoint
         // Pick the workspace the MCP tools work in and keep the Context aspect
         // in sync with it.
         $workspaceService = GeneralUtility::makeInstance(WorkspaceContextService::class);
-        $workspaceId = $workspaceService->switchToOptimalWorkspace($beUser);
+        try {
+            $workspaceId = $workspaceService->switchToOptimalWorkspace($beUser);
+        } catch (McpException) {
+            $workspaceId = 0;
+        }
         $userContext->updateWorkspaceAspect($workspaceId);
 
         // Set up TYPO3 Context API (following BackendUserAuthenticator pattern)

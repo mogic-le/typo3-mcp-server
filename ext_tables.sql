@@ -110,3 +110,7 @@ CREATE TABLE tx_mcpserver_refresh_token_history (
 	KEY refresh_token (refresh_token),
 	KEY expires (expires)
 );
+
+CREATE TABLE be_users (
+	tx_mcpserver_default_workspace int(11) unsigned DEFAULT '0' NOT NULL
+);
