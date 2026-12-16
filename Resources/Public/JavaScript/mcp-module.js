@@ -74,8 +74,86 @@ class McpModule {
             });
         });
 
+        this.initializeAdminTokens();
+
         // Check endpoint statuses
         this.checkEndpointStatuses();
+    }
+
+    initializeAdminTokens() {
+        if (!document.getElementById('all-tokens-container')) return;
+
+        document.getElementById('refresh-all-tokens-btn')?.addEventListener('click', () => this.refreshAllTokens());
+
+        document.getElementById('admin-create-token-btn')?.addEventListener('click', () => {
+            const select = document.getElementById('admin-token-user');
+            const beUserId = parseInt(select?.value ?? '', 10);
+            if (!beUserId) {
+                Notification.warning('User required', 'Please select a backend user.');
+                return;
+            }
+            this.showCreateTokenModal(beUserId, select.options[select.selectedIndex].textContent);
+        });
+
+        document.addEventListener('click', (e) => {
+            const tokenButton = e.target.closest('.admin-revoke-token-btn');
+            if (tokenButton) {
+                this.confirmAdminRevoke(
+                    'Revoke Token',
+                    'Are you sure you want to revoke this token of "' + tokenButton.dataset.username + '"? The associated MCP client will lose access immediately.',
+                    TYPO3.settings.ajaxUrls.mcp_server_revoke_token,
+                    { tokenId: parseInt(tokenButton.dataset.tokenId, 10), beUserId: parseInt(tokenButton.dataset.beUserId, 10) }
+                );
+                return;
+            }
+            const userButton = e.target.closest('.admin-revoke-user-btn');
+            if (userButton) {
+                this.confirmAdminRevoke(
+                    'Revoke All Tokens of User',
+                    'Are you sure you want to revoke ALL tokens of "' + userButton.dataset.username + '"? All their MCP clients will lose access immediately.',
+                    TYPO3.settings.ajaxUrls.mcp_server_revoke_all_tokens,
+                    { beUserId: parseInt(userButton.dataset.beUserId, 10) }
+                );
+            }
+        });
+
+        this.refreshAllTokens();
+    }
+
+    confirmAdminRevoke(title, content, url, payload) {
+        Modal.advanced({
+            title,
+            content,
+            severity: Severity.warning,
+            buttons: [
+                {
+                    text: 'Cancel',
+                    btnClass: 'btn-default',
+                    trigger: () => Modal.dismiss()
+                },
+                {
+                    text: 'Revoke',
+                    btnClass: 'btn-warning',
+                    trigger: () => {
+                        Modal.dismiss();
+                        new AjaxRequest(url)
+                            .post(payload)
+                            .then(async (response) => {
+                                const data = await response.resolve();
+                                if (data.success) {
+                                    Notification.success('Tokens revoked', data.message);
+                                    this.refreshTokens();
+                                } else {
+                                    Notification.error('Revoke failed', data.message);
+                                }
+                            })
+                            .catch((error) => {
+                                Notification.error('Network error', 'Error revoking: ' + (error.message || 'Unknown error'));
+                            });
+                    }
+                }
+            ]
+        });
     }
 
     // =========================================================================
@@ -218,6 +296,7 @@ class McpModule {
                 const data = await response.resolve();
                 if (data.success) {
                     this.updateTokensTable(data.tokens);
+                    this.refreshAllTokens();
                 } else {
                     Notification.error('Refresh failed', 'Failed to refresh tokens: ' + data.message);
                 }
@@ -290,7 +369,7 @@ class McpModule {
     /**
      * Show modal to name the new token before creating it.
      */
-    showCreateTokenModal() {
+    showCreateTokenModal(beUserId = null, username = '') {
         const container = document.createElement('div');
         container.style.padding = '10px';
 
@@ -320,7 +399,7 @@ class McpModule {
                 return;
             }
             Modal.dismiss();
-            this.createToken(name);
+            this.createToken(name, beUserId);
         };
 
         input.addEventListener('keydown', (e) => {
@@ -331,7 +410,7 @@ class McpModule {
         });
 
         Modal.advanced({
-            title: 'Create Token',
+            title: beUserId ? 'Create Token for "' + username + '"' : 'Create Token',
             content: container,
             severity: Severity.info,
             buttons: [
@@ -362,9 +441,10 @@ class McpModule {
     /**
      * Create a token via AJAX and show the "show once" modal.
      */
-    createToken(clientName) {
+    createToken(clientName, beUserId = null) {
+        const payload = beUserId ? { clientName, beUserId } : { clientName };
         new AjaxRequest(TYPO3.settings.ajaxUrls.mcp_server_create_token)
-            .post({ clientName })
+            .post(payload)
             .then(async (response) => {
                 const data = await response.resolve();
                 if (data.success && data.token) {
@@ -541,6 +621,80 @@ class McpModule {
                 </div>
             `;
         }
+    }
+
+    refreshAllTokens() {
+        if (!document.getElementById('all-tokens-container')) return;
+
+        new AjaxRequest(TYPO3.settings.ajaxUrls.mcp_server_get_all_tokens)
+            .post({})
+            .then(async (response) => {
+                const data = await response.resolve();
+                if (data.success) {
+                    this.updateAllTokensTable(data.tokens);
+                } else {
+                    Notification.error('Refresh failed', 'Failed to refresh tokens of all users: ' + data.message);
+                }
+            })
+            .catch((error) => {
+                Notification.error('Network error', 'Error refreshing tokens of all users: ' + (error.message || 'Unknown error'));
+            });
+    }
+
+    updateAllTokensTable(tokens) {
+        const container = document.getElementById('all-tokens-container');
+        if (!container) return;
+
+        if (!tokens || tokens.length === 0) {
+            container.innerHTML = '<p class="text-center text-muted py-4">No active tokens found.</p>';
+            return;
+        }
+
+        const esc = (s) => this.escapeHtml(String(s ?? ''));
+        container.innerHTML = `
+            <div class="table-responsive">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>User</th>
+                            <th>Client Name</th>
+                            <th>Type</th>
+                            <th>Created</th>
+                            <th>Last Used</th>
+                            <th>Expires</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${tokens.map(token => `
+                            <tr data-token-id="${esc(token.uid)}">
+                                <td><strong>${esc(token.username)}</strong></td>
+                                <td>
+                                    ${esc(token.client_name)}
+                                    ${token.token_label ? `<br><small class="text-muted">as &quot;${esc(token.token_label)}&quot;</small>` : ''}
+                                </td>
+                                <td><small class="text-muted">${token.manual ? 'Manual' : 'OAuth'}</small></td>
+                                <td><small class="text-muted">${esc(token.created)}</small></td>
+                                <td><small class="text-muted">${esc(token.last_used)}</small></td>
+                                <td>
+                                    <small class="text-muted">${esc(token.expires)}</small>
+                                    ${token.renews ? '<br><small class="text-muted" title="The client renews its access automatically. The date moves forward each time it does.">renews while in use</small>' : ''}
+                                </td>
+                                <td class="text-nowrap">
+                                    <button class="btn btn-sm btn-danger admin-revoke-token-btn" data-token-id="${esc(token.uid)}" data-be-user-id="${esc(token.be_user_uid)}" data-username="${esc(token.username)}">
+                                        <span class="t3js-icon icon icon-size-small icon-state-default icon-actions-delete" data-identifier="actions-delete"><span class="icon-markup">🗑️</span></span>
+                                        Revoke
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-danger admin-revoke-user-btn" data-be-user-id="${esc(token.be_user_uid)}" data-username="${esc(token.username)}">
+                                        Revoke All of User
+                                    </button>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        `;
     }
 
     // =========================================================================

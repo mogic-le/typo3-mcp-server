@@ -446,6 +446,45 @@ RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]</code></pre>
             </div>
         </div>
 
+        <f:if condition="{isAdmin}">
+            <div class="col-12" style="max-width: 800px">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h3 class="card-title mb-0">
+                            👥 Tokens of All Users
+                        </h3>
+                        <div class="d-flex gap-2">
+                            <button id="refresh-all-tokens-btn" class="btn btn-sm btn-outline-secondary">
+                                <span class="t3js-icon icon icon-size-small icon-state-default icon-actions-refresh" data-identifier="actions-refresh">
+                                    <span class="icon-markup">🔄</span>
+                                </span>
+                                Refresh
+                            </button>
+                            <select id="admin-token-user" class="form-select form-select-sm" aria-label="Backend user">
+                                <f:for each="{backendUsers}" as="backendUserName" key="backendUserUid">
+                                    <option value="{backendUserUid}">{backendUserName}</option>
+                                </f:for>
+                            </select>
+                            <button id="admin-create-token-btn" class="btn btn-sm btn-primary text-nowrap">
+                                <span class="t3js-icon icon icon-size-small icon-state-default icon-actions-add" data-identifier="actions-add">
+                                    <span class="icon-markup">➕</span>
+                                </span>
+                                Create Token for User
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body pb-0">
+                        <p class="text-muted">
+                            Only visible to administrators. Shows the active tokens of all backend users, created in this module, with "mcp:oauth create" or by an OAuth login, and lets you revoke them.
+                        </p>
+                        <div id="all-tokens-container">
+                            <p class="text-center text-muted py-4">Loading...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </f:if>
+
         <f:comment>
             <!-- Available Tools -->
             <div class="col-md-12" style="max-width: 800px;">

@@ -10,6 +10,10 @@ return [
         'path' => '/mcp-server/get-tokens',
         'target' => \Hn\McpServer\Controller\McpServerModuleController::class . '::getUserTokensAction',
     ],
+    'mcp_server_get_all_tokens' => [
+        'path' => '/mcp-server/get-all-tokens',
+        'target' => \Hn\McpServer\Controller\McpServerModuleController::class . '::getAllTokensAction',
+    ],
     'mcp_server_revoke_token' => [
         'path' => '/mcp-server/revoke-token',
         'target' => \Hn\McpServer\Controller\McpServerModuleController::class . '::revokeTokenAction',

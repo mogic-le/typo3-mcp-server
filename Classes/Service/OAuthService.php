@@ -551,6 +551,66 @@ class OAuthService
         return $tokens ?: [];
     }
 
+    public function getAllActiveTokens(): array
+    {
+        $queryBuilder = GeneralUtility::makeInstance(ConnectionPool::class)
+            ->getQueryBuilderForTable('tx_mcpserver_access_tokens');
+        $tokens = $queryBuilder
+            ->select('*')
+            ->from('tx_mcpserver_access_tokens')
+            ->where(
+                $queryBuilder->expr()->or(
+                    $queryBuilder->expr()->gt('expires', $queryBuilder->createNamedParameter(time())),
+                    $queryBuilder->expr()->gt('refresh_expires', $queryBuilder->createNamedParameter(time()))
+                ),
+                $queryBuilder->expr()->eq('deleted', $queryBuilder->createNamedParameter(0))
+            )
+            ->orderBy('be_user_uid')
+            ->addOrderBy('crdate', 'DESC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $usernames = $this->getUsernamesByUids(array_column($tokens, 'be_user_uid'));
+        foreach ($tokens as &$token) {
+            $token['username'] = $usernames[(int)$token['be_user_uid']] ?? '';
+        }
+        unset($token);
+
+        return $tokens;
+    }
+
+    public function getActiveBackendUsers(): array
+    {
+        $queryBuilder = GeneralUtility::makeInstance(ConnectionPool::class)->getQueryBuilderForTable('be_users');
+        $rows = $queryBuilder
+            ->select('uid', 'username')
+            ->from('be_users')
+            ->where($queryBuilder->expr()->neq('username', $queryBuilder->createNamedParameter('_cli_')))
+            ->orderBy('username')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        return array_column($rows, 'username', 'uid');
+    }
+
+    private function getUsernamesByUids(array $uids): array
+    {
+        $uids = array_values(array_unique(array_filter(array_map('intval', $uids))));
+        if ($uids === []) {
+            return [];
+        }
+        $queryBuilder = GeneralUtility::makeInstance(ConnectionPool::class)->getQueryBuilderForTable('be_users');
+        $queryBuilder->getRestrictions()->removeAll();
+        $rows = $queryBuilder
+            ->select('uid', 'username')
+            ->from('be_users')
+            ->where($queryBuilder->expr()->in('uid', $queryBuilder->createNamedParameter($uids, Connection::PARAM_INT_ARRAY)))
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        return array_column($rows, 'username', 'uid');
+    }
+
     /**
      * Revoke a specific token
      */

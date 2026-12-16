@@ -106,6 +106,8 @@ class McpServerModuleController
             'wellKnownProtectedResourceUrl' => $wellKnownProtectedResourceUrl,
             'createWorkspaceUrl' => $createWorkspaceUrl,
             'invalidLifetimeSettings' => $backendUser->isAdmin() ? $this->oauthService->getInvalidLifetimeSettings() : [],
+            'isAdmin' => $backendUser->isAdmin(),
+            'backendUsers' => $backendUser->isAdmin() ? $this->oauthService->getActiveBackendUsers() : [],
         ];
         
         // Include CSS for endpoint status indicators
@@ -145,7 +147,10 @@ class McpServerModuleController
         }
         
         $tokenId = (int)($parsedBody['tokenId'] ?? 0);
-        $userId = (int)$backendUser->user['uid'];
+        $userId = $this->resolveTargetUserId($backendUser, $parsedBody);
+        if ($userId === null) {
+            return new JsonResponse(['success' => false, 'message' => 'Access denied'], 403);
+        }
 
         if ($tokenId <= 0) {
             return new JsonResponse(['success' => false, 'message' => 'Invalid token ID'], 400);
@@ -183,7 +188,10 @@ class McpServerModuleController
             return new JsonResponse(['success' => false, 'message' => 'Access denied'], 403);
         }
 
-        $userId = (int)$backendUser->user['uid'];
+        $userId = $this->resolveTargetUserId($backendUser, $this->getParsedRequestBody($request));
+        if ($userId === null) {
+            return new JsonResponse(['success' => false, 'message' => 'Access denied'], 403);
+        }
 
         try {
             $revokedCount = $this->oauthService->revokeAllUserTokens($userId);
@@ -217,6 +225,36 @@ class McpServerModuleController
         return $GLOBALS['BE_USER'] ?? null;
     }
 
+    private function resolveTargetUserId(BackendUserAuthentication $backendUser, ?array $parsedBody): ?int
+    {
+        $ownUserId = (int)$backendUser->user['uid'];
+        $targetUserId = (int)($parsedBody['beUserId'] ?? 0);
+        if ($targetUserId <= 0 || $targetUserId === $ownUserId) {
+            return $ownUserId;
+        }
+        return $backendUser->isAdmin() ? $targetUserId : null;
+    }
+
+    private function getParsedRequestBody(ServerRequestInterface $request): ?array
+    {
+        $parsedBody = $request->getParsedBody();
+        if (is_array($parsedBody)) {
+            return $parsedBody;
+        }
+        $jsonData = json_decode((string)$request->getBody(), true);
+        return is_array($jsonData) ? $jsonData : null;
+    }
+
+    private function formatAllTokensForDisplay(array $tokens): array
+    {
+        $formatted = $this->formatTokensForDisplay($tokens);
+        foreach ($tokens as $index => $token) {
+            $formatted[$index]['be_user_uid'] = (int)$token['be_user_uid'];
+            $formatted[$index]['username'] = (string)($token['username'] ?? '');
+        }
+        return $formatted;
+    }
+
     /**
      * Enrich raw token rows with the registered client's name so the UI can show
      * "Claude" (registered) instead of just whatever free-text label was put on
@@ -247,6 +285,7 @@ class McpServerModuleController
 
             return [
                 'uid' => $token['uid'],
+                'manual' => $client === null || $isWellKnown,
                 'client_name' => $primary,
                 'token_label' => $secondary,
                 'created' => date('Y-m-d H:i:s', $token['crdate']),
@@ -257,6 +296,26 @@ class McpServerModuleController
                 'renews' => $renews,
             ];
         }, $tokens);
+    }
+
+    public function getAllTokensAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $backendUser = $this->getBackendUser();
+        if (!$backendUser || !$backendUser->isAdmin()) {
+            return new JsonResponse(['success' => false, 'message' => 'Access denied'], 403);
+        }
+
+        try {
+            return new JsonResponse([
+                'success' => true,
+                'tokens' => $this->formatAllTokensForDisplay($this->oauthService->getAllActiveTokens()),
+            ]);
+        } catch (\Throwable $e) {
+            return new JsonResponse([
+                'success' => false,
+                'message' => 'Error retrieving tokens: ' . $e->getMessage()
+            ], 500);
+        }
     }
 
     /**
@@ -389,8 +448,6 @@ class McpServerModuleController
         }
 
         try {
-            $userId = (int)$backendUser->user['uid'];
-
             // Get client type from POST body (default to mcp-remote for backward compatibility)
             $rawBody = $request->getBody()->getContents();
             $request->getBody()->rewind();
@@ -401,6 +458,14 @@ class McpServerModuleController
                 if (json_last_error() === JSON_ERROR_NONE) {
                     $parsedBody = $jsonData;
                 }
+            }
+
+            $userId = $this->resolveTargetUserId($backendUser, $parsedBody);
+            if ($userId === null) {
+                return new JsonResponse(['success' => false, 'message' => 'Access denied'], 403);
+            }
+            if ($userId !== (int)$backendUser->user['uid'] && !array_key_exists($userId, $this->oauthService->getActiveBackendUsers())) {
+                return new JsonResponse(['success' => false, 'message' => 'Backend user not found or disabled'], 404);
             }
 
             $clientName = trim($parsedBody['clientName'] ?? $parsedBody['clientType'] ?? '');
