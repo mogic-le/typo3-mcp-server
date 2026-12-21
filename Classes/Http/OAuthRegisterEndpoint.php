@@ -62,6 +62,10 @@ class OAuthRegisterEndpoint
                 return $this->createErrorResponse($request, 'invalid_request', 'Method not allowed', 405);
             }
 
+            if (!GeneralUtility::makeInstance(OAuthService::class)->isDynamicClientRegistrationAllowed()) {
+                return $this->createErrorResponse($request, 'access_denied', 'Dynamic client registration is disabled', 403);
+            }
+
             // Before the body is read: a rejected request should cost nothing.
             $retryAfter = $this->consumeRateLimit($request);
             if ($retryAfter !== null) {

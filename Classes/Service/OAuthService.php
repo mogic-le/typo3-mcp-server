@@ -1257,7 +1257,7 @@ class OAuthService
     {
         $baseUrl = rtrim($baseUrl, '/');
 
-        return [
+        $metadata = [
             'issuer' => $baseUrl,
             'authorization_endpoint' => $baseUrl . '/mcp_oauth/authorize',
             'token_endpoint' => $baseUrl . '/mcp_oauth/token',
@@ -1268,6 +1268,10 @@ class OAuthService
             'token_endpoint_auth_methods_supported' => ['none', 'client_secret_post', 'client_secret_basic'],
             'registration_endpoint_auth_methods_supported' => ['none'],
         ];
+        if (!$this->isDynamicClientRegistrationAllowed()) {
+            unset($metadata['registration_endpoint'], $metadata['registration_endpoint_auth_methods_supported']);
+        }
+        return $metadata;
     }
 
     /**
@@ -1486,6 +1490,12 @@ class OAuthService
         $hours = (float)$value;
         // Beyond this, the expiry timestamp would overflow the database column
         return $hours <= 100_000 ? $hours : null;
+    }
+
+    public function isDynamicClientRegistrationAllowed(): bool
+    {
+        $setting = $this->readExtensionSetting('allowDynamicClientRegistration');
+        return $setting === null || (bool)$setting;
     }
 
     public function isRedirectUriRestricted(): bool

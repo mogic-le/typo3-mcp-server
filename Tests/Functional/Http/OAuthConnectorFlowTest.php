@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Hn\McpServer\Tests\Functional\Http;
 
 use Hn\McpServer\Middleware\McpServerMiddleware;
+use Hn\McpServer\Service\OAuthService;
 use Hn\McpServer\Tests\Functional\Traits\RestrictedEditorTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\ResponseInterface;
@@ -299,6 +300,40 @@ class OAuthConnectorFlowTest extends FunctionalTestCase
         ]);
 
         $this->assertSame('invalid_redirect_uri', $this->decodeJson($response, 400)['error']);
+    }
+
+    public function testDisabledRegistrationRefusesNewClientsAndHidesTheEndpoint(): void
+    {
+        $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['mcp_server']['allowDynamicClientRegistration'] = '0';
+
+        $response = $this->dispatchJson('POST', '/mcp_oauth/register', [
+            'client_name' => 'Remote MCP client',
+            'redirect_uris' => [self::LOOPBACK_CALLBACK],
+            'token_endpoint_auth_method' => 'none',
+        ]);
+        $this->assertSame('access_denied', $this->decodeJson($response, 403)['error']);
+
+        $server = $this->decodeJson($this->dispatch('GET', '/.well-known/oauth-authorization-server'), 200);
+        $this->assertArrayNotHasKey('registration_endpoint', $server);
+    }
+
+    public function testDisabledRegistrationKeepsThePreRegisteredClientWorking(): void
+    {
+        $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['mcp_server']['allowDynamicClientRegistration'] = '0';
+        $this->restrictRedirectUris('http://localhost:');
+        [$verifier, $challenge] = $this->createPkcePair();
+        $redirectUri = 'http://localhost:3118/callback';
+
+        $code = $this->authorize(self::RESTRICTED_EDITOR_UID, OAuthService::WELL_KNOWN_CLIENT_ID, $redirectUri, $challenge, 's');
+
+        $token = $this->decodeJson($this->dispatchForm('/mcp_oauth/token', [
+            'grant_type' => 'authorization_code',
+            'code' => $code,
+            'redirect_uri' => $redirectUri,
+            'client_id' => OAuthService::WELL_KNOWN_CLIENT_ID,
+            'code_verifier' => $verifier,
+        ]), 200);
+        $this->assertNotEmpty($token['access_token']);
     }
 
     public function testRestrictionRefusesConsentAndApprovalForAClientRegisteredBefore(): void

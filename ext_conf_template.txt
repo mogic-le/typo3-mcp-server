@@ -4,6 +4,7 @@
 # customsubcategory=session=Sessions
 # customsubcategory=lifetime=Lifetimes
 # customsubcategory=prefixes=Allowed prefixes
+# customsubcategory=clients=Clients
 # customsubcategory=workspace=Workspace
 
 # cat=mcp/tables/10; type=string; label=Additional read-only tables: Comma-separated list of non-workspace-capable tables to expose as read-only via MCP tools. These tables become available in ReadTable but cannot be written. Example: tx_blog_domain_model_author,tx_myext_domain_model_setting
@@ -50,3 +51,6 @@ restrictRedirectUris = 0
 
 # cat=redirect/prefixes/20; type=string; label=Allowed redirect URI prefixes: Comma-separated list, only used when "Restrict redirect URIs" is on. OAuth clients can only register and use redirect URIs that start with one of these prefixes, everything else is refused. Each prefix must end with "/" or ":" directly after the host. Empty means no client is accepted. Example: http://localhost:,https://seo-tool.example/oauth/
 allowedRedirectUriPrefixes =
+
+# cat=redirect/clients/10; type=boolean; label=Allow dynamic client registration: Off: /mcp_oauth/register refuses every request and the OAuth metadata no longer announces it, so only pre-registered clients can connect, e.g. the built-in public client "typo3-mcp-server" that accepts loopback redirect URIs. Default: on
+allowDynamicClientRegistration = 1
